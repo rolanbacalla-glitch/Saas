@@ -3,13 +3,13 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/backend
+    PYTHONPATH=/app/backend \
+    DEBIAN_FRONTEND=noninteractive
 
-# Install media processing utilities and C build toolchain required by audio dependencies
+# Install media processing utilities required for audio and video handling
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     libsndfile1 \
-    build-essential \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app/backend
