@@ -11,9 +11,14 @@ follow British English (en-GB).
 from __future__ import annotations
 
 import hashlib
+import json
+import logging
+import os
 import re
 import uuid
 from typing import Any, Callable, Literal, Optional
+
+import httpx
 
 from app.agents.memory_store import MemoryStore
 from app.agents.schemas import (
@@ -38,6 +43,41 @@ except ImportError:  # pragma: no cover - exercised only when langgraph is absen
     _LANGGRAPH_AVAILABLE = False
 
 _DEFAULT_STORE: Optional[MemoryStore] = None
+_AGENT_LOGGER = logging.getLogger(__name__)
+
+
+def _maybe_call_openrouter_json(system_prompt: str, user_prompt: str) -> Optional[dict[str, Any]]:
+    """Call OpenRouter Chat Completions for structured JSON when OPENROUTER_API_KEY is set."""
+    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if not api_key or api_key.lower() in {"changeme", "placeholder", "your_openrouter_api_key"}:
+        return None
+
+    base_url = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
+    model = os.getenv("OPENROUTER_LLM_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://sonovio.rolanbacalla.online",
+        "X-Title": "Sonovio AI Music & Video Studio",
+    }
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.7,
+    }
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.post(f"{base_url}/chat/completions", json=payload, headers=headers)
+            resp.raise_for_status()
+            content = resp.json()["choices"][0]["message"]["content"]
+            return json.loads(content)
+    except Exception as exc:  # pragma: no cover - network fallback
+        _AGENT_LOGGER.warning("OpenRouter LLM call failed (%s); falling back to deterministic agent.", exc)
+        return None
 
 _KNOWN_STYLE_KEYWORDS: tuple[str, ...] = (
     "synthwave",
@@ -258,6 +298,25 @@ def creative_director_node(
     safe_prompt_motif = _strip_disliked_phrases(prompt, user_memory.disliked_elements) or "ambient journey"
     title_words = [word.capitalize() for word in re.findall(r"[a-zA-Z0-9]+", safe_prompt_motif)[:5]]
     title = " ".join(title_words) if title_words else "Studio Production"
+    musical_arc = (
+        f"Opens softly in {', '.join(styles[:2])}, locks into a {bpm} BPM groove, "
+        "swells into a wide chorus climax, and resolves cleanly."
+    )
+    visual_theme = f"{safe_prompt_motif} framed in {aspect_ratio} with {', '.join(palette[:3])}"
+
+    llm_brief = _maybe_call_openrouter_json(
+        "You are a Creative Director for a music video studio. Return JSON with keys: title, bpm (int 50-190), musical_arc, visual_theme.",
+        f"Prompt: {safe_prompt_motif}\nLiked styles: {user_memory.liked_styles}\nDisliked: {user_memory.disliked_elements}\nAspect ratio: {aspect_ratio}",
+    )
+    if llm_brief:
+        if isinstance(llm_brief.get("title"), str) and llm_brief["title"].strip():
+            title = _strip_disliked_phrases(llm_brief["title"], user_memory.disliked_elements) or title
+        if isinstance(llm_brief.get("bpm"), int) and 50 <= llm_brief["bpm"] <= 190:
+            bpm = llm_brief["bpm"]
+        if isinstance(llm_brief.get("musical_arc"), str) and llm_brief["musical_arc"].strip():
+            musical_arc = _strip_disliked_phrases(llm_brief["musical_arc"], user_memory.disliked_elements) or musical_arc
+        if isinstance(llm_brief.get("visual_theme"), str) and llm_brief["visual_theme"].strip():
+            visual_theme = _strip_disliked_phrases(llm_brief["visual_theme"], user_memory.disliked_elements) or visual_theme
 
     sections = [
         TimestampedSection(
@@ -294,13 +353,8 @@ def creative_director_node(
         title=title,
         sections=sections,
         bpm=bpm,
-        musical_arc=(
-            f"Opens softly in {', '.join(styles[:2])}, locks into a {bpm} BPM groove, "
-            "swells into a wide chorus climax, and resolves cleanly."
-        ),
-        visual_theme=(
-            f"{safe_prompt_motif} framed in {aspect_ratio} with {', '.join(palette[:3])}"
-        ),
+        musical_arc=musical_arc,
+        visual_theme=visual_theme,
         aspect_ratio=aspect_ratio,
         colour_palette=palette,
         total_duration_sec=32.0,
@@ -358,6 +412,23 @@ def music_producer_node(state: AgentGraphState) -> dict[str, Any]:
     )
 
     safe_lyrics = _strip_disliked_phrases(raw_lyrics, user_memory.disliked_elements)
+
+    llm_music = _maybe_call_openrouter_json(
+        (
+            "You are a Music Producer. Return JSON with keys: style_tags (<=120 chars, comma-separated) "
+            "and lyrics (must include [Intro], [Verse], [Chorus], and [Outro] section headers)."
+        ),
+        f"Title: {brief.title}\nBPM: {brief.bpm}\nArc: {brief.musical_arc}\nAvoid: {user_memory.disliked_elements}",
+    )
+    if llm_music:
+        if isinstance(llm_music.get("style_tags"), str) and llm_music["style_tags"].strip():
+            candidate_tags = _strip_disliked_phrases(llm_music["style_tags"], user_memory.disliked_elements)[:120].strip(" ,")
+            if candidate_tags:
+                style_tags = candidate_tags
+        if isinstance(llm_music.get("lyrics"), str):
+            candidate_lyrics = _strip_disliked_phrases(llm_music["lyrics"], user_memory.disliked_elements)
+            if all(tag in candidate_lyrics for tag in ("[Intro]", "[Verse]", "[Chorus]", "[Outro]")):
+                safe_lyrics = candidate_lyrics
     music_output = MusicOutput.model_validate(
         {
             "style_tags": style_tags,

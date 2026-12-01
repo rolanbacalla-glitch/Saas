@@ -27,10 +27,19 @@ class Settings(BaseSettings):
 
     # External AI & media providers
     openai_api_key: str = ""
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_llm_model: str = "meta-llama/llama-3.3-70b-instruct:free"
+    openrouter_video_model: str = "google/veo-2.0-generate-001"
+    video_provider: str = "auto"  # "auto" | "openrouter" | "runway"
     suno_api_key: str = ""
     suno_api_base_url: str = "https://api.sunoapi.org/api/v1"
     runway_api_key: str = ""
     runway_api_base_url: str = "https://api.dev.runwayml.com/v1"
+    suno_poll_interval_seconds: float = 5.0
+    suno_max_poll_attempts: int = 24
+    video_poll_interval_seconds: float = 5.0
+    video_max_poll_attempts: int = 36
 
     # Cloudflare R2 (S3-compatible) object storage
     r2_endpoint: str = ""

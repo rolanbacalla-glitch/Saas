@@ -47,8 +47,14 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/music_video_studio}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      OPENROUTER_LLM_MODEL: ${OPENROUTER_LLM_MODEL:-meta-llama/llama-3.3-70b-instruct:free}
+      OPENROUTER_VIDEO_MODEL: ${OPENROUTER_VIDEO_MODEL:-google/veo-2.0-generate-001}
+      VIDEO_PROVIDER: ${VIDEO_PROVIDER:-auto}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       SUNO_API_KEY: ${SUNO_API_KEY:-}
+      SUNO_API_BASE_URL: ${SUNO_API_BASE_URL:-https://api.sunoapi.org/api/v1}
       RUNWAY_API_KEY: ${RUNWAY_API_KEY:-}
       R2_ENDPOINT: ${R2_ENDPOINT:-}
       R2_ACCESS_KEY: ${R2_ACCESS_KEY:-}
@@ -77,8 +83,14 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/music_video_studio}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      OPENROUTER_LLM_MODEL: ${OPENROUTER_LLM_MODEL:-meta-llama/llama-3.3-70b-instruct:free}
+      OPENROUTER_VIDEO_MODEL: ${OPENROUTER_VIDEO_MODEL:-google/veo-2.0-generate-001}
+      VIDEO_PROVIDER: ${VIDEO_PROVIDER:-auto}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       SUNO_API_KEY: ${SUNO_API_KEY:-}
+      SUNO_API_BASE_URL: ${SUNO_API_BASE_URL:-https://api.sunoapi.org/api/v1}
       RUNWAY_API_KEY: ${RUNWAY_API_KEY:-}
       R2_ENDPOINT: ${R2_ENDPOINT:-}
       R2_ACCESS_KEY: ${R2_ACCESS_KEY:-}

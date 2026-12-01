@@ -7,6 +7,7 @@ import math
 import shutil
 import struct
 import subprocess
+import time
 import uuid
 import wave
 from dataclasses import dataclass, field
@@ -23,6 +24,7 @@ _PLACEHOLDER_KEYS = {
     "",
     "your_suno_api_key",
     "your_runway_api_key",
+    "your_openrouter_api_key",
     "your_r2_access_key",
     "your_r2_secret_key",
     "your_r2_endpoint",
@@ -176,7 +178,40 @@ class SunoClient:
             raise MediaServiceError(f"Suno audio generation request failed: {exc}") from exc
 
         audio_url = data.get("audio_url") or data.get("data", {}).get("audio_url")
-        task_id = str(data.get("id") or data.get("task_id") or uuid.uuid4().hex[:12])
+        task_id = str(
+            data.get("id")
+            or data.get("task_id")
+            or data.get("taskId")
+            or (data.get("data") or {}).get("taskId")
+            or uuid.uuid4().hex[:12]
+        )
+        if not audio_url and (data.get("taskId") or (data.get("data") or {}).get("taskId") or data.get("id")):
+            settings = get_settings()
+            for _ in range(max(1, settings.suno_max_poll_attempts)):
+                time.sleep(max(0.0, settings.suno_poll_interval_seconds))
+                try:
+                    with httpx.Client(timeout=self.timeout_seconds) as client:
+                        poll_resp = client.get(
+                            f"{self.base_url}/generate/record-info",
+                            params={"taskId": task_id},
+                            headers=headers,
+                        )
+                        poll_resp.raise_for_status()
+                        poll_data = poll_resp.json()
+                except httpx.HTTPError as exc:
+                    raise MediaServiceError(f"Suno audio polling failed: {exc}") from exc
+
+                inner = poll_data.get("data") or poll_data
+                status_val = str(inner.get("status") or "").upper()
+                suno_items = (inner.get("response") or {}).get("sunoData") or []
+                if suno_items and isinstance(suno_items, list):
+                    audio_url = suno_items[0].get("audioUrl") or suno_items[0].get("audio_url")
+                audio_url = audio_url or inner.get("audio_url") or inner.get("audioUrl")
+                if audio_url:
+                    break
+                if status_val in {"FAILED", "GENERATE_AUDIO_FAILED", "SENSITIVE_WORD_ERROR"}:
+                    raise MediaServiceError(f"Suno audio generation failed with status {status_val}.")
+
         if audio_url:
             try:
                 with httpx.Client(timeout=self.timeout_seconds) as client:
@@ -314,6 +349,135 @@ class RunwayClient:
 
         # Minimal ftyp+moov stub bytes for environments without ffmpeg installed.
         video_path.write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom")
+
+
+class OpenRouterVideoClient:
+    """Async video generation client using OpenRouter's /api/v1/videos endpoint."""
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+        model: Optional[str] = None,
+        timeout_seconds: float = 30.0,
+    ) -> None:
+        settings = get_settings()
+        self.api_key = api_key if api_key is not None else settings.openrouter_api_key
+        self.base_url = (base_url or settings.openrouter_base_url).rstrip("/")
+        self.model = model or settings.openrouter_video_model
+        self.timeout_seconds = timeout_seconds
+
+    def generate_video(
+        self,
+        scene_prompts: list[dict[str, Any]],
+        aspect_ratio: str = "16:9",
+        beat_timestamps: Optional[list[float]] = None,
+        duration_seconds: float = 5.0,
+        output_dir: Optional[Path] = None,
+    ) -> VideoGenerationResult:
+        """Submit an async video job to OpenRouter, poll until complete, and download the MP4."""
+        work_dir = _ensure_dir(output_dir)
+        video_path = work_dir / f"openrouter_{uuid.uuid4().hex[:12]}.mp4"
+        combined_prompt = " | ".join(
+            str(scene.get("formatted_prompt") or scene.get("prompt") or scene.get("subject_and_action") or "")
+            for scene in scene_prompts
+        ).strip() or "Cinematic atmospheric music video sequence"
+
+        if not _is_configured(self.api_key):
+            logger.info("OpenRouter API key not configured; using deterministic local video stub.")
+            RunwayClient._write_stub_video(video_path, aspect_ratio=aspect_ratio, duration_seconds=duration_seconds)
+            return VideoGenerationResult(
+                video_path=video_path,
+                aspect_ratio=aspect_ratio,
+                duration_seconds=duration_seconds,
+                provider_task_id=f"openrouter-stub-{uuid.uuid4().hex[:8]}",
+                is_stub=True,
+                metadata={"scene_count": len(scene_prompts), "beat_count": len(beat_timestamps or [])},
+            )
+
+        payload = {
+            "model": self.model,
+            "prompt": combined_prompt[:1000],
+            "aspect_ratio": aspect_ratio,
+            "duration": int(max(4, min(10, round(duration_seconds)))),
+        }
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://sonovio.rolanbacalla.online",
+            "X-Title": "Sonovio AI Music & Video Studio",
+        }
+
+        try:
+            with httpx.Client(timeout=self.timeout_seconds) as client:
+                response = client.post(f"{self.base_url}/videos", json=payload, headers=headers)
+                response.raise_for_status()
+                data = response.json()
+        except httpx.HTTPError as exc:
+            raise MediaServiceError(f"OpenRouter video generation request failed: {exc}") from exc
+
+        job_id = str(data.get("id") or data.get("job_id") or uuid.uuid4().hex[:12])
+        polling_url = data.get("polling_url") or f"{self.base_url}/videos/{job_id}"
+        video_url = self._extract_video_url(data)
+
+        if not video_url:
+            settings = get_settings()
+            for _ in range(max(1, settings.video_max_poll_attempts)):
+                time.sleep(max(0.0, settings.video_poll_interval_seconds))
+                try:
+                    with httpx.Client(timeout=self.timeout_seconds) as client:
+                        poll_resp = client.get(polling_url, headers=headers)
+                        poll_resp.raise_for_status()
+                        poll_data = poll_resp.json()
+                except httpx.HTTPError as exc:
+                    raise MediaServiceError(f"OpenRouter video polling failed: {exc}") from exc
+
+                status_val = str(poll_data.get("status") or "").lower()
+                video_url = self._extract_video_url(poll_data)
+                if video_url or status_val in {"completed", "succeeded"}:
+                    break
+                if status_val in {"failed", "error", "cancelled"}:
+                    raise MediaServiceError(
+                        f"OpenRouter video generation failed: {poll_data.get('error') or status_val}"
+                    )
+
+        if video_url:
+            try:
+                with httpx.Client(timeout=self.timeout_seconds) as client:
+                    download = client.get(video_url)
+                    download.raise_for_status()
+                    video_path.write_bytes(download.content)
+            except httpx.HTTPError as exc:
+                raise MediaServiceError(f"Failed to download OpenRouter video asset: {exc}") from exc
+        else:
+            raise MediaServiceError("OpenRouter video job timed out before returning a video URL.")
+
+        return VideoGenerationResult(
+            video_path=video_path,
+            aspect_ratio=aspect_ratio,
+            duration_seconds=duration_seconds,
+            provider_task_id=job_id,
+            is_stub=False,
+            metadata={"model": self.model, "provider_response": data},
+        )
+
+    @staticmethod
+    def _extract_video_url(payload: dict[str, Any]) -> Optional[str]:
+        """Extract the downloadable MP4 URL from OpenRouter video responses."""
+        if payload.get("video_url"):
+            return str(payload["video_url"])
+        if payload.get("url"):
+            return str(payload["url"])
+        output = payload.get("output")
+        if isinstance(output, list) and output:
+            first = output[0]
+            return str(first.get("url") if isinstance(first, dict) else first)
+        if isinstance(output, dict) and output.get("url"):
+            return str(output["url"])
+        assets = payload.get("assets")
+        if isinstance(assets, list) and assets and isinstance(assets[0], dict) and assets[0].get("url"):
+            return str(assets[0]["url"])
+        return None
 
 
 def detect_beat_timestamps(

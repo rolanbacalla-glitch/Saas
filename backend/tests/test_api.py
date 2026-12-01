@@ -374,3 +374,119 @@ def test_worker_pipeline_completes_job_offline(
     assert isinstance(completed["production_brief"], dict)
     assert isinstance(completed["scene_prompts"], list)
     assert completed["error_message"] is None
+
+
+def test_openrouter_video_client_stub_and_async_polling(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OpenRouterVideoClient falls back to stub when unconfigured and polls async jobs when configured."""
+    from app.services.media import OpenRouterVideoClient
+
+    stub_client = OpenRouterVideoClient(api_key="")
+    stub_result = stub_client.generate_video(
+        scene_prompts=[{"formatted_prompt": "Neon skyline"}],
+        aspect_ratio="16:9",
+        output_dir=tmp_path,
+    )
+    assert stub_result.is_stub is True
+    assert stub_result.video_path.exists()
+
+    class FakeResp:
+        def __init__(self, json_data: dict | None = None, content: bytes = b"") -> None:
+            self._json = json_data or {}
+            self.content = content
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return self._json
+
+    class FakeHttpxClient:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> "FakeHttpxClient":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def post(self, url: str, **kwargs: object) -> FakeResp:
+            return FakeResp({"id": "vid_123", "polling_url": "https://openrouter.ai/api/v1/videos/vid_123"})
+
+        def get(self, url: str, **kwargs: object) -> FakeResp:
+            if "videos/vid_123" in url:
+                return FakeResp({"status": "completed", "output": [{"url": "https://cdn.example/out.mp4"}]})
+            return FakeResp(content=b"fake-mp4-bytes")
+
+    monkeypatch.setattr("app.services.media.httpx.Client", FakeHttpxClient)
+    monkeypatch.setattr("app.services.media.time.sleep", lambda _: None)
+
+    live_client = OpenRouterVideoClient(api_key="sk-or-v1-test")
+    live_result = live_client.generate_video(
+        scene_prompts=[{"formatted_prompt": "Neon skyline"}],
+        aspect_ratio="9:16",
+        output_dir=tmp_path,
+    )
+    assert live_result.is_stub is False
+    assert live_result.provider_task_id == "vid_123"
+    assert live_result.video_path.read_bytes() == b"fake-mp4-bytes"
+
+
+def test_suno_client_async_polling(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SunoClient polls record-info when Suno returns a taskId without an immediate audio_url."""
+    from app.services.media import SunoClient
+
+    class FakeResp:
+        def __init__(self, json_data: dict | None = None, content: bytes = b"") -> None:
+            self._json = json_data or {}
+            self.content = content
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return self._json
+
+    class FakeHttpxClient:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> "FakeHttpxClient":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def post(self, url: str, **kwargs: object) -> FakeResp:
+            return FakeResp({"data": {"taskId": "suno_task_99"}})
+
+        def get(self, url: str, **kwargs: object) -> FakeResp:
+            if "record-info" in url:
+                return FakeResp(
+                    {
+                        "data": {
+                            "status": "SUCCESS",
+                            "response": {"sunoData": [{"audioUrl": "https://cdn.example/track.wav"}]},
+                        }
+                    }
+                )
+            return FakeResp(content=b"fake-wav-bytes")
+
+    monkeypatch.setattr("app.services.media.httpx.Client", FakeHttpxClient)
+    monkeypatch.setattr("app.services.media.time.sleep", lambda _: None)
+
+    client = SunoClient(api_key="suno-live-key")
+    result = client.generate_audio(
+        style_tags="synthwave, 118 bpm",
+        lyrics="[Intro]\nPulse",
+        output_dir=tmp_path,
+    )
+    assert result.is_stub is False
+    assert result.provider_task_id == "suno_task_99"
+    assert result.audio_path.read_bytes() == b"fake-wav-bytes"

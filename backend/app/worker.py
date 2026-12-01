@@ -14,9 +14,11 @@ from app.config import get_settings
 from app.db import get_repository
 from app.services.media import (
     MediaServiceError,
+    OpenRouterVideoClient,
     R2StorageClient,
     RunwayClient,
     SunoClient,
+    _is_configured,
     detect_beat_timestamps,
     mux_audio_video,
 )
@@ -252,9 +254,13 @@ def run_generation_job(job_id: str) -> dict[str, Any]:
         )
         repo.update_job(job_id, audio_url=audio_url)
 
-        # Stage 2: Runway video generation synced to beat timestamps
+        # Stage 2: Video generation (OpenRouter async video API or Runway fallback) synced to beat timestamps
         repo.update_job(job_id, status="generating_video")
-        runway_result = RunwayClient().generate_video(
+        use_openrouter_video = settings.video_provider == "openrouter" or (
+            settings.video_provider == "auto" and _is_configured(settings.openrouter_api_key)
+        )
+        video_client = OpenRouterVideoClient() if use_openrouter_video else RunwayClient()
+        runway_result = video_client.generate_video(
             scene_prompts=scene_prompts,
             aspect_ratio=job["aspect_ratio"],
             beat_timestamps=beat_analysis.beat_timestamps,
