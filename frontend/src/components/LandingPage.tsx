@@ -15,6 +15,7 @@ import {
   Waves,
   X,
 } from "lucide-react";
+import { AtmosphericBackground } from "@/components/AtmosphericBackground";
 import { CoastalArtwork, type ArtworkVariant } from "@/components/CoastalArtwork";
 import { SonovioLogo } from "@/components/SonovioLogo";
 
@@ -125,15 +126,7 @@ export function LandingPage() {
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-studio-bg text-zinc-100">
-      {/* Atmospheric Hero Backdrop */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[760px] overflow-hidden">
-        <CoastalArtwork
-          variant="coastal"
-          className="h-full w-full scale-105 opacity-30 blur-[2px]"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-studio-bg/65 via-studio-bg/75 to-studio-bg" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(249,93,22,0.12),transparent_60%)]" />
-      </div>
+      <AtmosphericBackground variant="hero" />
 
       {/* Floating Glassmorphic Navigation */}
       <header className="sticky top-0 z-40 px-4 pt-3 sm:px-6 sm:pt-4">

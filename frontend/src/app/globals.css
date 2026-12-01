@@ -64,3 +64,23 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
 input[type="range"].studio-slider-orange::-webkit-slider-thumb {
   background: #f95d16;
 }
+
+@keyframes ambient-drift {
+  0%,
+  100% {
+    transform: translate(-50%, 0px) scale(1);
+  }
+  50% {
+    transform: translate(-48%, 14px) scale(1.04);
+  }
+}
+
+.animate-ambient-drift {
+  animation: ambient-drift 24s ease-in-out infinite;
+}
+
+@media (max-width: 768px), (prefers-reduced-motion: reduce) {
+  .animate-ambient-drift {
+    animation: none;
+  }
+}

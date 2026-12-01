@@ -19,6 +19,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { ActiveMemoryDrawer } from "@/components/ActiveMemoryDrawer";
+import { AtmosphericBackground } from "@/components/AtmosphericBackground";
 import { CoastalArtwork, type ArtworkVariant } from "@/components/CoastalArtwork";
 import { JobProgressTracker } from "@/components/JobProgressTracker";
 import { MultiTrackTimeline } from "@/components/MultiTrackTimeline";
@@ -393,7 +394,8 @@ export function StudioWorkspace() {
   };
 
   return (
-    <div className="min-h-screen bg-studio-bg text-zinc-100">
+    <div className="relative min-h-screen bg-studio-bg text-zinc-100">
+      <AtmosphericBackground variant="studio" />
       {/* Top Studio Header */}
       <header className="sticky top-0 z-30 border-b border-studio-border bg-studio-surface/90 px-4 py-2.5 backdrop-blur-xl sm:px-6">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3">
@@ -475,7 +477,7 @@ export function StudioWorkspace() {
       </header>
 
       {/* Main Studio Container */}
-      <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 sm:px-6 sm:py-5">
+      <main className="relative z-10 mx-auto max-w-[1440px] space-y-4 px-4 py-4 sm:px-6 sm:py-5">
         {/* Project Sub-header */}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
