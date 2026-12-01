@@ -1,5 +1,5 @@
-import { StudioWorkspace } from "@/components/StudioWorkspace";
+import { LandingPage } from "@/components/LandingPage";
 
 export default function HomePage() {
-  return <StudioWorkspace />;
+  return <LandingPage />;
 }

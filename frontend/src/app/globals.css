@@ -6,8 +6,12 @@
   color-scheme: dark;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
-  background-color: #09090b;
+  background-color: #0b0b0d;
   color: #f4f4f5;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
@@ -19,14 +23,44 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: #0b0b0d;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #272732;
+  background: #27272e;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f4e;
+  background: #3f3f4a;
+}
+
+/* Subtle range input styling for studio faders */
+input[type="range"].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].studio-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: #2b2b33;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  background: #e4e4e7;
+  margin-top: -4px;
+  border: 2px solid #0b0b0d;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+input[type="range"].studio-slider-orange::-webkit-slider-thumb {
+  background: #f95d16;
 }

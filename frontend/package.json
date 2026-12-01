@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:local": "powershell -ExecutionPolicy Bypass -File ../scripts/build-frontend.ps1",
     "start": "next start",
     "lint": "next lint"
   },

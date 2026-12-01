@@ -1,10 +1,18 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Instrument_Serif, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
+  display: "swap",
+});
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  variable: "--font-instrument-serif",
   display: "swap",
 });
 
@@ -15,9 +23,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AetherStudio — AI Music & Video Production",
+  title: "Sonovio — Sound in motion. Motion in sound.",
   description:
-    "Autonomous multi-agent AI music and video studio with persistent creative memory, real-time generation tracking, and scene-level regeneration.",
+    "Compose original tracks and direct synced cinema from a single creative prompt. Built for filmmakers, musicians, and independent storytellers.",
 };
 
 export default function RootLayout({
@@ -28,9 +36,9 @@ export default function RootLayout({
   return (
     <html
       lang="en-GB"
-      className={`dark ${inter.variable} ${jetbrainsMono.variable}`}
+      className={`dark ${inter.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-studio-bg font-sans text-zinc-100 antialiased selection:bg-violet-500/30 selection:text-violet-100">
+      <body className="min-h-screen bg-studio-bg font-sans text-zinc-100 antialiased selection:bg-orange-500/30 selection:text-orange-100">
         {children}
       </body>
     </html>
